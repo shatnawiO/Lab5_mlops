@@ -1,0 +1,11 @@
+# Pod Security Admission: the API server itself refuses any pod in this namespace that does not
+# meet the "restricted" standard (non-root, no privilege escalation, all capabilities dropped, seccomp).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: churn
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

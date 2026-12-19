@@ -1,0 +1,4 @@
+# Shell scripts and manifests must keep Linux line endings, even when the repo is cloned on Windows.
+* text=auto eol=lf
+*.csv text eol=lf
+*.html binary

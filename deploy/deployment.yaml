@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: churn-api
+  labels:
+    app.kubernetes.io/name: churn-api
+spec:
+  # No "replicas:" on purpose. The HPA owns the replica count; if Git also set it, Argo CD
+  # (selfHeal) and the HPA would fight, and every sync would scale the service back down.
+  revisionHistoryLimit: 5          # old ReplicaSets kept for `kubectl rollout undo`
+  progressDeadlineSeconds: 120     # a rollout that is not Ready in 2 minutes is marked failed (Argo CD: Degraded)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                  # start one new pod at a time
+      maxUnavailable: 0            # never remove an old pod before a new one passes its readiness probe
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: churn-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: churn-api
+    spec:
+      automountServiceAccountToken: false   # the API never talks to Kubernetes: no token in the pod
+      terminationGracePeriodSeconds: 20
+      securityContext:                      # pod level: the restricted Pod Security Standard
+        runAsNonRoot: true
+        runAsUser: 10001                    # the "app" user created in the Dockerfile
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: churn-api                  # kustomize replaces this with ghcr.io/<you>/<repo>:<commit>
+          imagePullPolicy: IfNotPresent     # tags are commit SHAs and never move
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - {name: MODEL_DIR, value: /app/models}       # scripts/bad-rollout.sh breaks this on purpose
+            - {name: CHAOS_ERROR_RATE, value: "0"}        # scripts/chaos.sh: fault injection for the SLO alert
+          resources:
+            requests:                       # what the scheduler reserves, and the 100% mark for the HPA
+              cpu: 100m
+              memory: 256Mi
+            limits:                         # CPU above this is throttled; memory above this is OOM-killed
+              cpu: 500m
+              memory: 512Mi
+          startupProbe:                     # gives the model up to 60 s to load before liveness starts
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:                   # not ready = removed from the Service, gets no traffic
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:                    # hung for 30 s = restarted by the kubelet
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          securityContext:                  # container level
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp               # the only writable path (the root filesystem is read-only)
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

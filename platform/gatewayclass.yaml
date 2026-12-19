@@ -1,0 +1,8 @@
+# Cluster-wide, installed once by scripts/setup-cluster.sh (not by Argo CD: it is platform, not app).
+# Gateways with gatewayClassName "eg" are implemented by Envoy Gateway.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller

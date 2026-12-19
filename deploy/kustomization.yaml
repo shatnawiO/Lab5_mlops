@@ -1,0 +1,38 @@
+# Everything Argo CD deploys for the churn API. Argo CD runs `kustomize build deploy/` on every sync.
+#   Preview locally:  kubectl kustomize deploy/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: churn
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: churn
+    includeSelectors: false   # never change selectors: they are immutable on a Deployment
+
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - gateway.yaml
+  - httproute.yaml
+  - servicemonitor.yaml
+  - slo-rules.yaml
+
+# The Grafana dashboard, picked up by the Grafana sidecar through the grafana_dashboard label
+configMapGenerator:
+  - name: churn-api-dashboard
+    files:
+      - churn-api.json=dashboards/churn-api.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+
+# CI (.github/workflows/ci.yml, job "gitops") rewrites newName and newTag on every build of main.
+# This commit is the only way a new version reaches the cluster: Git is the source of truth.
+images:
+  - name: churn-api
+    newName: ghcr.io/shatnawio/lab5_mlops
+    newTag: "replace-by-ci"

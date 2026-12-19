@@ -1,0 +1,10 @@
+# Voluntary disruptions (node drain, cluster upgrade) may never take away the last Ready pod.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: churn-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: churn-api

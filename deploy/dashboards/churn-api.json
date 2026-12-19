@@ -1,0 +1,236 @@
+{
+  "title": "Churn API (AI381 Lab 5)",
+  "uid": "churn-api-lab5",
+  "description": "Requests per second, p95 latency, error rate and prediction distribution for the churn API, plus HPA scaling and the availability SLO.",
+  "tags": ["ai381", "churn", "slo"],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {"from": "now-15m", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Data source",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {},
+        "hide": 0,
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "annotations": {"list": []},
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "1 · Requests per second",
+      "description": "Rate of HTTP requests by path, summed over all pods. /health is mostly the kubelet's probes.",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "sum by (path) (rate(http_requests_total{namespace=\"churn\"}[1m]))",
+          "legendFormat": "{{path}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"unit": "reqps", "min": 0, "custom": {"fillOpacity": 15, "lineWidth": 2}},
+        "overrides": []
+      },
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "2 · Latency of /predict (p95 and p50)",
+      "description": "From the http_request_duration_seconds histogram, all pods together. The dashed line is the 250 ms target used by the load test.",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace=\"churn\",path=\"/predict\"}[1m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{namespace=\"churn\",path=\"/predict\"}[1m])))",
+          "legendFormat": "p50"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {"lineWidth": 2, "thresholdsStyle": {"mode": "dashed"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 0.25}]}
+        },
+        "overrides": []
+      },
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "3 · Error rate of /predict (5xx share)",
+      "description": "Share of /predict requests that returned a 5xx. The SLO allows 0.5% (red line); the fast-burn alert fires above 7.2% (14.4 x budget) for 1 h and 5 min.",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "(sum(rate(http_requests_total{namespace=\"churn\",path=\"/predict\",status=~\"5..\"}[1m])) or vector(0)) / sum(rate(http_requests_total{namespace=\"churn\",path=\"/predict\"}[1m]))",
+          "legendFormat": "5xx share (1m)"
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "slo:churn_predict_errors:ratio_rate1h",
+          "legendFormat": "5xx share (1h, SLO window for alerting)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {"lineWidth": 2, "fillOpacity": 10, "thresholdsStyle": {"mode": "line"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 0.005}]}
+        },
+        "overrides": []
+      },
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}
+    },
+    {
+      "id": 4,
+      "type": "bargauge",
+      "title": "4 · Prediction distribution (churn probability, selected time range)",
+      "description": "How many predictions fell in each probability bucket (le = upper edge). A shift here is the first sign of data drift; the Evidently report explains which feature moved.",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "sum by (le) (increase(churn_prediction_probability_bucket{namespace=\"churn\"}[$__range]))",
+          "legendFormat": "{{le}}",
+          "format": "heatmap",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "color": {"mode": "continuous-BlPu"},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "blue", "value": null}]}
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "HPA: replicas and CPU per pod",
+      "description": "Current and desired replicas from the HPA (kube-state-metrics), and CPU used by each pod against its 100m request.",
+      "gridPos": {"h": 8, "w": 16, "x": 0, "y": 16},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "max(kube_horizontalpodautoscaler_status_current_replicas{namespace=\"churn\",horizontalpodautoscaler=\"churn-api\"})",
+          "legendFormat": "current replicas"
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "max(kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"churn\",horizontalpodautoscaler=\"churn-api\"})",
+          "legendFormat": "desired replicas"
+        },
+        {
+          "refId": "C",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"churn\",container=\"api\"}[1m]))",
+          "legendFormat": "CPU {{pod}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"min": 0, "custom": {"lineWidth": 2}},
+        "overrides": [
+          {"matcher": {"id": "byRegexp", "options": "CPU.*"}, "properties": [{"id": "unit", "value": "cores"}, {"id": "custom.axisPlacement", "value": "right"}]},
+          {"matcher": {"id": "byRegexp", "options": ".*replicas"}, "properties": [{"id": "unit", "value": "none"}, {"id": "decimals", "value": 0}, {"id": "custom.lineWidth", "value": 4}]}
+        ]
+      },
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "SLO: availability (1h) and burn rate",
+      "description": "SLO: 99.5% of /predict requests succeed over 28 days. Burn rate 1 = spending the budget exactly on schedule; 14.4 = fast-burn alert.",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 16},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "1 - slo:churn_predict_errors:ratio_rate1h",
+          "legendFormat": "availability 1h",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "expr": "slo:churn_predict_error_budget:burn_rate1h",
+          "legendFormat": "burn rate 1h",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"decimals": 2},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "availability 1h"},
+            "properties": [
+              {"id": "unit", "value": "percentunit"},
+              {"id": "thresholds", "value": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 0.995}]}}
+            ]
+          },
+          {
+            "matcher": {"id": "byName", "options": "burn rate 1h"},
+            "properties": [
+              {"id": "unit", "value": "suffix:x"},
+              {"id": "thresholds", "value": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 14.4}]}}
+            ]
+          }
+        ]
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}
+      }
+    }
+  ]
+}

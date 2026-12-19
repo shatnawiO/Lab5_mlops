@@ -1,0 +1,27 @@
+# Argo CD watches deploy/ on main and makes the cluster match it.
+#   kubectl apply -n argocd -f argocd/application.yaml
+# scripts/configure-repo.sh fills in repoURL for your repository.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: churn-api
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/shatnawiO/Lab5_mlops.git
+    targetRevision: main
+    path: deploy
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: churn
+  syncPolicy:
+    automated:
+      prune: true        # a manifest deleted from Git is deleted from the cluster
+      selfHeal: true     # a manual `kubectl edit` is reverted: Git wins
+    syncOptions:
+      - ServerSideApply=true    # large objects (the dashboard ConfigMap) and CRDs apply cleanly
+    retry:
+      limit: 3
+      backoff: {duration: 10s, factor: 2, maxDuration: 1m}
+  revisionHistoryLimit: 10

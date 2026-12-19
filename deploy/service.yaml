@@ -1,0 +1,16 @@
+# A stable name and virtual IP in front of all Ready churn-api pods (ClusterIP: inside the cluster only;
+# outside traffic comes in through the Gateway and the HTTPRoute).
+apiVersion: v1
+kind: Service
+metadata:
+  name: churn-api
+  labels:
+    app.kubernetes.io/name: churn-api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: churn-api
+  ports:
+    - name: http            # the ServiceMonitor scrapes this port by name
+      port: 80
+      targetPort: http

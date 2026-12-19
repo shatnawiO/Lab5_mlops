@@ -1,0 +1,16 @@
+# Gateway API: the Gateway is the entry point (a listener, owned by the platform),
+# the HTTPRoute (httproute.yaml) is the routing rule (owned by the app team).
+# The GatewayClass "eg" (Envoy Gateway) is installed once per cluster by scripts/setup-cluster.sh.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: churn-gateway
+spec:
+  gatewayClassName: eg
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same          # only routes in the churn namespace may attach to this Gateway

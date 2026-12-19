@@ -1,0 +1,73 @@
+# The SLO, as Prometheus rules. The human-readable definition is SLO.md.
+#
+#   SLI: share of POST /predict requests that do NOT return a 5xx
+#   SLO: 99.5% over a rolling 28 days  ->  error budget = 0.5% of requests
+#
+# Alerts use multi-window burn rates (Google SRE Workbook, ch. 5): page only when the budget is
+# burning fast in BOTH a long window (it is real) and a short window (it is still happening).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: churn-api-slo
+  labels:
+    app.kubernetes.io/name: churn-api
+spec:
+  groups:
+    - name: churn-api-slo.recording
+      interval: 30s
+      rules:
+        # Error ratio of /predict over several windows. "or vector(0)" makes a healthy service
+        # report 0 instead of "no data" when no 5xx series exists yet.
+        - record: slo:churn_predict_errors:ratio_rate5m
+          expr: |
+            (sum(rate(http_requests_total{namespace="churn",path="/predict",status=~"5.."}[5m])) or vector(0))
+            / sum(rate(http_requests_total{namespace="churn",path="/predict"}[5m]))
+        - record: slo:churn_predict_errors:ratio_rate30m
+          expr: |
+            (sum(rate(http_requests_total{namespace="churn",path="/predict",status=~"5.."}[30m])) or vector(0))
+            / sum(rate(http_requests_total{namespace="churn",path="/predict"}[30m]))
+        - record: slo:churn_predict_errors:ratio_rate1h
+          expr: |
+            (sum(rate(http_requests_total{namespace="churn",path="/predict",status=~"5.."}[1h])) or vector(0))
+            / sum(rate(http_requests_total{namespace="churn",path="/predict"}[1h]))
+        - record: slo:churn_predict_errors:ratio_rate6h
+          expr: |
+            (sum(rate(http_requests_total{namespace="churn",path="/predict",status=~"5.."}[6h])) or vector(0))
+            / sum(rate(http_requests_total{namespace="churn",path="/predict"}[6h]))
+        # Burn rate = how many times faster than "allowed" the budget is being spent (1 = exactly on budget)
+        - record: slo:churn_predict_error_budget:burn_rate1h
+          expr: slo:churn_predict_errors:ratio_rate1h / 0.005
+
+    - name: churn-api-slo.alerts
+      rules:
+        # Fast burn: 14.4x spends 2% of the 28-day budget in 1 hour. Someone must act now.
+        - alert: ChurnApiErrorBudgetFastBurn
+          expr: |
+            slo:churn_predict_errors:ratio_rate1h > (14.4 * 0.005)
+            and
+            slo:churn_predict_errors:ratio_rate5m > (14.4 * 0.005)
+          for: 2m
+          labels:
+            severity: page
+            slo: churn-api-availability
+          annotations:
+            summary: "churn-api is burning its error budget fast"
+            description: >-
+              {{ $value | humanizePercentage }} of /predict requests failed over the last hour
+              (SLO allows 0.5%). At this rate the 28-day budget is gone in under 2 days.
+              Check the last Argo CD sync and roll back with `git revert`.
+            runbook_url: "https://github.com/shatnawiO/Lab5_mlops/blob/main/SLO.md#runbook"
+        # Slow burn: 6x spends 5% of the budget in 6 hours. Worth a ticket, not a 3 a.m. page.
+        - alert: ChurnApiErrorBudgetSlowBurn
+          expr: |
+            slo:churn_predict_errors:ratio_rate6h > (6 * 0.005)
+            and
+            slo:churn_predict_errors:ratio_rate30m > (6 * 0.005)
+          for: 15m
+          labels:
+            severity: ticket
+            slo: churn-api-availability
+          annotations:
+            summary: "churn-api is burning its error budget slowly"
+            description: "{{ $value | humanizePercentage }} of /predict requests failed over the last 6 hours (SLO allows 0.5%)."
+            runbook_url: "https://github.com/shatnawiO/Lab5_mlops/blob/main/SLO.md#runbook"

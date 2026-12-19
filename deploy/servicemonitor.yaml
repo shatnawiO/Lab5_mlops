@@ -1,0 +1,15 @@
+# Tells Prometheus (kube-prometheus-stack) to scrape /metrics on every churn-api pod every 15 s.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: churn-api
+  labels:
+    app.kubernetes.io/name: churn-api
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: churn-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

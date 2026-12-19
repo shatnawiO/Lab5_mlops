@@ -1,0 +1,29 @@
+# Scale between 2 and 6 pods to keep average CPU at 60% of the request (60m of 100m per pod).
+# Needs metrics-server: `minikube addons enable metrics-server`. Watch it: `kubectl -n churn get hpa -w`
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: churn-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: churn-api
+  minReplicas: 2              # two pods: one can die or be replaced without an outage
+  maxReplicas: 6              # a ceiling, so a traffic spike (or a bug) cannot eat the whole cluster
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0       # react to load at once
+      policies:
+        - {type: Pods, value: 2, periodSeconds: 30}
+    scaleDown:
+      stabilizationWindowSeconds: 60      # wait a minute before removing pods (default 300 s; shorter for the demo)
+      policies:
+        - {type: Percent, value: 50, periodSeconds: 30}
