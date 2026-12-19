@@ -29,7 +29,7 @@ MODEL_DIR = Path(os.getenv("MODEL_DIR", "models"))
 model = joblib.load(MODEL_DIR / "model.joblib")
 meta = json.loads((MODEL_DIR / "metadata.json").read_text())
 
-app = FastAPI(title="AI381 churn API (starter)", version=meta["model_version"])
+app = FastAPI(title="AI381 churn API (starter) hi", version=meta["model_version"])
 
 REQUESTS = Counter("http_requests_total", "HTTP requests", ["path", "status"])
 LATENCY = Histogram(
