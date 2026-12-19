@@ -6,7 +6,7 @@ kube-prometheus-stack (Prometheus, Grafana, Alertmanager), moved to Azure Kubern
 > **Prices.** Approximate Azure list prices: USD, pay-as-you-go, Linux, East US region, 730 hours per month.
 > Prices change and differ by region (regions near Jordan, such as UAE North, usually cost a little more).
 > **Check each line in the [Azure Pricing Calculator](https://azure.microsoft.com/pricing/calculator/) before submitting,
-> and write the date you checked here:** `__________`
+> and write the date you checked here:** `2026-12-19`
 
 ## 1. How much cluster do we need? (sizing from our own requests)
 
