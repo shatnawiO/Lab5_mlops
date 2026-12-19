@@ -35,4 +35,4 @@ configMapGenerator:
 images:
   - name: churn-api
     newName: ghcr.io/shatnawio/lab5_mlops
-    newTag: "replace-by-ci"
+    newTag: "4faac92"
